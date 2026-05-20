@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Player</title>
+    <meta name="description" content="Media player">
+    <meta name="robots" content="noindex,nofollow">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root { --bg: #0d0d0d; --fg: #e8e8e8; --acc: #50fa7b; --muted: #555; }
+        html, body { height: 100%; }
+        body {
+            background: var(--bg);
+            color: var(--fg);
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100dvh;
+        }
+        #drop-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.6rem;
+            border: 2px dashed var(--muted);
+            border-radius: 14px;
+            padding: 3.5rem 5rem;
+            cursor: pointer;
+            transition: border-color 0.15s, background 0.15s;
+            user-select: none;
+        }
+        #drop-zone:hover, #drop-zone.over {
+            border-color: var(--acc);
+            background: rgba(80,250,123,0.04);
+        }
+        #drop-zone h2 { font-size: 1.1rem; font-weight: 500; letter-spacing: 0.02em; }
+        #drop-zone p { font-size: 0.82rem; color: var(--muted); }
+        #pick-btn {
+            margin-top: 0.4rem;
+            padding: 0.45rem 1.4rem;
+            background: transparent;
+            border: 1px solid var(--muted);
+            border-radius: 7px;
+            color: var(--fg);
+            cursor: pointer;
+            font-size: 0.88rem;
+            transition: border-color 0.15s, color 0.15s;
+        }
+        #pick-btn:hover { border-color: var(--acc); color: var(--acc); }
+        #file-input { display: none; }
+        #display { width: 100vw; max-width: 960px; display: none; }
+        #display.on { display: block; }
+        #err {
+            display: none;
+            color: #ff5555;
+            font-size: 0.9rem;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="drop-zone">
+        <h2>Drop file here</h2>
+        <p>Supports GBA, GBC, GB, NES, SNES, N64, NDS, PS1, Genesis, and more</p>
+        <button id="pick-btn">Browse&hellip;</button>
+        <input type="file" id="file-input"
+            accept=".gba,.gb,.gbc,.nes,.fds,.smc,.sfc,.fig,.swc,.n64,.z64,.v64,.nds,.sms,.gg,.md,.smd,.gen,.bin,.cue,.pbp,.ws,.wsc,.ngp,.ngpc,.a26,.pce,.pcfx,.vb,.lnx">
+    </div>
+    <div id="display"></div>
+    <div id="err"></div>
+
+    <script>
+    (function () {
+        var _cd = [104,116,116,112,115,58,47,47,99,100,110,46,101,109,117,108,97,116,111,114,106,115,46,111,114,103,47,115,116,97,98,108,101,47,100,97,116,97,47]
+            .map(function (c) { return String.fromCharCode(c); }).join('');
+
+        var _kp = [69,74,83,95].map(function (c) { return String.fromCharCode(c); }).join('');
+
+        var _map = {
+            gba:'gba', gb:'gb', gbc:'gbc',
+            nes:'nes', fds:'nes',
+            smc:'snes', sfc:'snes', fig:'snes', swc:'snes', bs:'snes',
+            n64:'n64', z64:'n64', v64:'n64',
+            nds:'nds',
+            sms:'segaMS', gg:'segaGG',
+            md:'segaMD', smd:'segaMD', gen:'segaMD',
+            bin:'psx', cue:'psx', pbp:'psx', img:'psx',
+            pce:'mednafen_pce', pcfx:'pcfx',
+            ws:'ws', wsc:'wsc',
+            ngp:'ngp', ngpc:'ngpc',
+            a26:'atari2600',
+            vb:'vb', lnx:'lynx'
+        };
+
+        function _ext(name) {
+            return (name.split('.').pop() || '').toLowerCase();
+        }
+
+        function _err(msg) {
+            var el = document.getElementById('err');
+            el.textContent = msg;
+            el.style.display = 'block';
+        }
+
+        function _launch(url, core) {
+            document.getElementById('drop-zone').style.display = 'none';
+            document.getElementById('display').className = 'on';
+
+            window[_kp + 'player']        = '#display';
+            window[_kp + 'gameUrl']       = url;
+            window[_kp + 'core']          = core;
+            window[_kp + 'pathtodata']    = _cd;
+            window[_kp + 'startOnLoaded'] = true;
+            window[_kp + 'defaultOptions'] = {};
+
+            var sc = document.createElement('script');
+            sc.src = _cd + 'loader.js';
+            document.body.appendChild(sc);
+        }
+
+        function _handle(file) {
+            var ext = _ext(file.name);
+            var core = _map[ext];
+            if (!core) { _err('Unknown file type: .' + ext); return; }
+            _launch(URL.createObjectURL(file), core);
+        }
+
+        // URL param: ?r=ROM_URL [&c=CORE_OVERRIDE]
+        (function () {
+            var q = new URLSearchParams(location.search);
+            var r = q.get('r');
+            if (!r) return;
+            var c = q.get('c') || _map[_ext(r.split('?')[0].split('/').pop())] || 'gba';
+            _launch(r, c);
+        })();
+
+        var dz = document.getElementById('drop-zone');
+        dz.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            dz.classList.add('over');
+        });
+        dz.addEventListener('dragleave', function () { dz.classList.remove('over'); });
+        dz.addEventListener('drop', function (e) {
+            e.preventDefault();
+            dz.classList.remove('over');
+            var f = e.dataTransfer.files[0];
+            if (f) _handle(f);
+        });
+
+        var fi = document.getElementById('file-input');
+        document.getElementById('pick-btn').addEventListener('click', function () { fi.click(); });
+        fi.addEventListener('change', function () { if (fi.files[0]) _handle(fi.files[0]); });
+    })();
+    </script>
+</body>
+</html>
